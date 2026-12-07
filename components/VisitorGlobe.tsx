@@ -2,11 +2,12 @@
 
 import { useEffect, useRef, useState, useCallback } from "react";
 import GlobeWrapper from "./GlobeWrapper";
+import ErrorBoundary from "./ErrorBoundary";
 import { COUNTRY_CENTROIDS } from "@/data/countryCentroids";
 
 interface VisitorData {
   country_code: string;
-  country_name: string;
+  country_name?: string;
   count: number;
 }
 
@@ -19,14 +20,95 @@ interface VisitorPoint {
   color: string;
 }
 
-export default function VisitorGlobe() {
+function canUseWebGL(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    const canvas = document.createElement("canvas");
+    return !!(
+      window.WebGLRenderingContext &&
+      (canvas.getContext("webgl") || canvas.getContext("experimental-webgl"))
+    );
+  } catch {
+    return false;
+  }
+}
+
+function GlobeFallback({ totalVisitors }: { totalVisitors: number }) {
+  return (
+    <div
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+      }}
+    >
+      <p
+        style={{
+          fontFamily: "var(--font-mono)",
+          fontSize: "9px",
+          letterSpacing: "0.2em",
+          color: "var(--text-muted)",
+          marginBottom: "14px",
+          textTransform: "uppercase",
+        }}
+      >
+        Visitors From
+      </p>
+      <div
+        style={{
+          width: 300,
+          height: 300,
+          borderRadius: "50%",
+          border: "1px solid var(--bg-secondary)",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          background:
+            "radial-gradient(circle at 35% 30%, rgba(148,137,121,0.25), transparent 55%), #1a1f27",
+        }}
+      >
+        <span
+          style={{
+            fontFamily: "var(--font-mono)",
+            fontSize: "11px",
+            color: "var(--text-muted)",
+            letterSpacing: "0.08em",
+          }}
+        >
+          MAP UNAVAILABLE
+        </span>
+      </div>
+      {totalVisitors > 0 && (
+        <p
+          style={{
+            fontFamily: "var(--font-mono)",
+            fontSize: "10px",
+            letterSpacing: "0.1em",
+            color: "var(--text-muted)",
+            marginTop: "12px",
+            textAlign: "center",
+          }}
+        >
+          {totalVisitors.toLocaleString()}{" "}
+          <span style={{ color: "var(--accent)" }}>engineers</span> worldwide
+        </p>
+      )}
+    </div>
+  );
+}
+
+function VisitorGlobeInner() {
   const globeEl = useRef<any>(null);
   const [hexData, setHexData] = useState<any[]>([]);
   const [visitorPoints, setVisitorPoints] = useState<VisitorPoint[]>([]);
   const [totalVisitors, setTotalVisitors] = useState(0);
   const [ready, setReady] = useState(false);
+  const [webglOk, setWebglOk] = useState(true);
 
-  // Geo data for hex polygons
+  useEffect(() => {
+    setWebglOk(canUseWebGL());
+  }, []);
+
   useEffect(() => {
     fetch(
       "https://raw.githubusercontent.com/vasturiano/react-globe.gl/master/example/datasets/ne_110m_admin_0_countries.geojson"
@@ -36,12 +118,12 @@ export default function VisitorGlobe() {
       .catch(() => {});
   }, []);
 
-  // Visitor data
   useEffect(() => {
     fetch("/api/visitor")
       .then((r) => r.json())
       .then((data: VisitorData[]) => {
-        const points: VisitorPoint[] = (Array.isArray(data) ? data : [])
+        const rows = Array.isArray(data) ? data : [];
+        const points: VisitorPoint[] = rows
           .filter((v) => COUNTRY_CENTROIDS[v.country_code])
           .map((v) => ({
             lat: COUNTRY_CENTROIDS[v.country_code][0],
@@ -51,7 +133,6 @@ export default function VisitorGlobe() {
             size: Math.min(0.8, 0.3 + v.count * 0.05),
             color: v.country_code === "IN" ? "#DFD0B8" : "#948979",
           }));
-        // Always show India as a home base dot
         if (!points.find((p) => p.country === "IN")) {
           points.push({
             lat: 20.5937,
@@ -63,9 +144,7 @@ export default function VisitorGlobe() {
           });
         }
         setVisitorPoints(points);
-        setTotalVisitors(
-          (Array.isArray(data) ? data : []).reduce((s, v) => s + v.count, 0)
-        );
+        setTotalVisitors(rows.reduce((s, v) => s + (Number(v.count) || 0), 0));
       })
       .catch(() => {
         setVisitorPoints([
@@ -82,14 +161,21 @@ export default function VisitorGlobe() {
   }, []);
 
   const handleGlobeReady = useCallback(() => {
-    if (!globeEl.current) return;
-    globeEl.current.pointOfView({ lat: 20, lng: 78, altitude: 1.8 }, 0);
-    const controls = globeEl.current.controls();
-    controls.autoRotate = true;
-    controls.autoRotateSpeed = 0.4;
-    controls.enableZoom = false;
-    controls.enablePan = false;
-    setReady(true);
+    try {
+      if (!globeEl.current) return;
+      globeEl.current.pointOfView?.({ lat: 20, lng: 78, altitude: 1.8 }, 0);
+      const controls = globeEl.current.controls?.();
+      if (controls) {
+        controls.autoRotate = true;
+        controls.autoRotateSpeed = 0.4;
+        controls.enableZoom = false;
+        controls.enablePan = false;
+      }
+      setReady(true);
+    } catch (err) {
+      console.warn("[VisitorGlobe] ready failed", err);
+      setWebglOk(false);
+    }
   }, []);
 
   const hexColor = useCallback(
@@ -121,6 +207,8 @@ export default function VisitorGlobe() {
     []
   );
 
+  if (!webglOk) return <GlobeFallback totalVisitors={totalVisitors} />;
+
   return (
     <div
       style={{
@@ -151,10 +239,20 @@ export default function VisitorGlobe() {
           transition: "opacity 0.8s ease",
         }}
         onMouseEnter={() => {
-          if (globeEl.current) globeEl.current.controls().autoRotate = false;
+          try {
+            const controls = globeEl.current?.controls?.();
+            if (controls) controls.autoRotate = false;
+          } catch {
+            /* ignore */
+          }
         }}
         onMouseLeave={() => {
-          if (globeEl.current) globeEl.current.controls().autoRotate = true;
+          try {
+            const controls = globeEl.current?.controls?.();
+            if (controls) controls.autoRotate = true;
+          } catch {
+            /* ignore */
+          }
         }}
       >
         <GlobeWrapper
@@ -206,5 +304,13 @@ export default function VisitorGlobe() {
         </p>
       )}
     </div>
+  );
+}
+
+export default function VisitorGlobe() {
+  return (
+    <ErrorBoundary fallback={<GlobeFallback totalVisitors={0} />}>
+      <VisitorGlobeInner />
+    </ErrorBoundary>
   );
 }

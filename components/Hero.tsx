@@ -4,6 +4,7 @@ import { motion } from "framer-motion";
 import { useEffect } from "react";
 import { useTextScramble } from "@/hooks/useTextScramble";
 import CurrentStatus from "@/components/CurrentStatus";
+import ErrorBoundary from "@/components/ErrorBoundary";
 import dynamic from "next/dynamic";
 
 const VisitorGlobe = dynamic(() => import("@/components/VisitorGlobe"), {
@@ -174,7 +175,7 @@ export default function Hero() {
           <CurrentStatus />
         </div>
 
-        {/* Right: globe — desktop only */}
+        {/* Right: globe — desktop only; isolated so WebGL failures can't blank the page */}
         <motion.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
@@ -182,7 +183,9 @@ export default function Hero() {
           className="hidden lg:flex items-center justify-center"
           style={{ flexShrink: 0, marginLeft: "4rem" }}
         >
-          <VisitorGlobe />
+          <ErrorBoundary fallback={null}>
+            <VisitorGlobe />
+          </ErrorBoundary>
         </motion.div>
       </div>
 
