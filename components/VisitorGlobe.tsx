@@ -5,6 +5,8 @@ import GlobeWrapper from "./GlobeWrapper";
 import ErrorBoundary from "./ErrorBoundary";
 import { COUNTRY_CENTROIDS } from "@/data/countryCentroids";
 
+const GLOBE_SIZE = 460;
+
 interface VisitorData {
   country_code: string;
   country_name?: string;
@@ -56,8 +58,8 @@ function GlobeFallback({ totalVisitors }: { totalVisitors: number }) {
       </p>
       <div
         style={{
-          width: 300,
-          height: 300,
+          width: GLOBE_SIZE,
+          height: GLOBE_SIZE,
           borderRadius: "50%",
           border: "1px solid var(--bg-secondary)",
           display: "flex",
@@ -97,6 +99,15 @@ function GlobeFallback({ totalVisitors }: { totalVisitors: number }) {
   );
 }
 
+function setAutoRotate(globe: any, on: boolean) {
+  try {
+    const controls = globe?.controls?.();
+    if (controls) controls.autoRotate = on;
+  } catch {
+    /* ignore */
+  }
+}
+
 function VisitorGlobeInner() {
   const globeEl = useRef<any>(null);
   const [hexData, setHexData] = useState<any[]>([]);
@@ -104,6 +115,7 @@ function VisitorGlobeInner() {
   const [totalVisitors, setTotalVisitors] = useState(0);
   const [ready, setReady] = useState(false);
   const [webglOk, setWebglOk] = useState(true);
+  const hoveringRef = useRef(false);
 
   useEffect(() => {
     setWebglOk(canUseWebGL());
@@ -130,7 +142,7 @@ function VisitorGlobeInner() {
             lng: COUNTRY_CENTROIDS[v.country_code][1],
             count: v.count,
             country: v.country_code,
-            size: Math.min(0.8, 0.3 + v.count * 0.05),
+            size: Math.min(1.1, 0.45 + v.count * 0.04),
             color: v.country_code === "IN" ? "#DFD0B8" : "#948979",
           }));
         if (!points.find((p) => p.country === "IN")) {
@@ -139,7 +151,7 @@ function VisitorGlobeInner() {
             lng: 78.9629,
             count: 0,
             country: "IN",
-            size: 0.5,
+            size: 0.55,
             color: "#DFD0B8",
           });
         }
@@ -153,7 +165,7 @@ function VisitorGlobeInner() {
             lng: 78.9629,
             count: 0,
             country: "IN",
-            size: 0.5,
+            size: 0.55,
             color: "#DFD0B8",
           },
         ]);
@@ -163,13 +175,15 @@ function VisitorGlobeInner() {
   const handleGlobeReady = useCallback(() => {
     try {
       if (!globeEl.current) return;
-      globeEl.current.pointOfView?.({ lat: 20, lng: 78, altitude: 1.8 }, 0);
+      // Closer camera = larger globe in-frame and tighter hover hits
+      globeEl.current.pointOfView?.({ lat: 20, lng: 78, altitude: 1.35 }, 0);
       const controls = globeEl.current.controls?.();
       if (controls) {
         controls.autoRotate = true;
-        controls.autoRotateSpeed = 0.4;
+        controls.autoRotateSpeed = 0.35;
         controls.enableZoom = false;
         controls.enablePan = false;
+        controls.rotateSpeed = 0.6;
       }
       setReady(true);
     } catch (err) {
@@ -182,7 +196,7 @@ function VisitorGlobeInner() {
     (d: any) => {
       const iso = d.properties?.ISO_A2;
       const isVisited = visitorPoints.some((v) => v.country === iso);
-      return isVisited ? "rgba(148,137,121,0.85)" : "rgba(57,62,70,0.6)";
+      return isVisited ? "rgba(148,137,121,0.9)" : "rgba(57,62,70,0.55)";
     },
     [visitorPoints]
   );
@@ -192,7 +206,7 @@ function VisitorGlobeInner() {
       const iso = d.properties?.ISO_A2;
       const visitor = visitorPoints.find((v) => v.country === iso);
       if (!visitor || visitor.count === 0) return "";
-      return `<div style="background:#222831;border:1px solid #393E46;padding:4px 10px;font-family:'JetBrains Mono',monospace;font-size:11px;color:#DFD0B8">${d.properties.NAME}: ${visitor.count} visit${visitor.count > 1 ? "s" : ""}</div>`;
+      return `<div class="scene-tooltip">${d.properties.NAME}: ${visitor.count} visit${visitor.count > 1 ? "s" : ""}</div>`;
     },
     [visitorPoints]
   );
@@ -206,6 +220,16 @@ function VisitorGlobeInner() {
     (d: any) => (d.country === "IN" ? "#DFD0B8" : "#4ade80"),
     []
   );
+
+  const onHexHover = useCallback((hex: any) => {
+    hoveringRef.current = !!hex;
+    setAutoRotate(globeEl.current, !hex);
+  }, []);
+
+  const onPointHover = useCallback((point: any) => {
+    hoveringRef.current = !!point;
+    setAutoRotate(globeEl.current, !point);
+  }, []);
 
   if (!webglOk) return <GlobeFallback totalVisitors={totalVisitors} />;
 
@@ -233,58 +257,53 @@ function VisitorGlobeInner() {
       <div
         className="globe-container"
         style={{
-          width: 300,
-          height: 300,
+          width: GLOBE_SIZE,
+          height: GLOBE_SIZE,
           opacity: ready ? 1 : 0.3,
           transition: "opacity 0.8s ease",
+          cursor: "grab",
+          touchAction: "none",
         }}
-        onMouseEnter={() => {
-          try {
-            const controls = globeEl.current?.controls?.();
-            if (controls) controls.autoRotate = false;
-          } catch {
-            /* ignore */
-          }
-        }}
-        onMouseLeave={() => {
-          try {
-            const controls = globeEl.current?.controls?.();
-            if (controls) controls.autoRotate = true;
-          } catch {
-            /* ignore */
-          }
+        onPointerEnter={() => setAutoRotate(globeEl.current, false)}
+        onPointerLeave={() => {
+          hoveringRef.current = false;
+          setAutoRotate(globeEl.current, true);
         }}
       >
         <GlobeWrapper
           ref={globeEl}
-          width={300}
-          height={300}
+          width={GLOBE_SIZE}
+          height={GLOBE_SIZE}
           onGlobeReady={handleGlobeReady}
           backgroundColor="rgba(0,0,0,0)"
           showAtmosphere={true}
           atmosphereColor="#948979"
-          atmosphereAltitude={0.1}
+          atmosphereAltitude={0.12}
           globeImageUrl="//unpkg.com/three-globe/example/img/earth-dark.jpg"
+          enablePointerInteraction={true}
           hexPolygonsData={hexData}
           hexPolygonResolution={3}
-          hexPolygonMargin={0.4}
+          hexPolygonMargin={0.2}
+          hexPolygonAltitude={0.01}
           hexPolygonColor={hexColor}
           hexPolygonLabel={hexLabel}
+          onHexHover={onHexHover}
           pointsData={visitorPoints}
           pointLat="lat"
           pointLng="lng"
           pointColor={pointColor}
-          pointAltitude={0.01}
-          pointRadius={0.4}
+          pointAltitude={0.02}
+          pointRadius="size"
           pointsMerge={false}
+          onPointHover={onPointHover}
           ringsData={visitorPoints.filter((v) => v.count > 0)}
           ringLat="lat"
           ringLng="lng"
-          ringMaxRadius={4}
-          ringPropagationSpeed={1.5}
-          ringRepeatPeriod={1200}
+          ringMaxRadius={3.2}
+          ringPropagationSpeed={1.2}
+          ringRepeatPeriod={1400}
           ringColor={ringColor}
-          ringAltitude={0.005}
+          ringAltitude={0.01}
         />
       </div>
 

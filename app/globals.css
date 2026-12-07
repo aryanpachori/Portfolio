@@ -40,8 +40,8 @@ body {
 
 /* Globe */
 .globe-loader {
-  width: 280px;
-  height: 280px;
+  width: 420px;
+  height: 420px;
   border-radius: 50%;
   border: 1px solid #393E46;
   border-top-color: #948979;
@@ -49,8 +49,22 @@ body {
 }
 @keyframes spin { to { transform: rotate(360deg); } }
 
+.globe-container {
+  position: relative;
+  border-radius: 50%;
+  overflow: hidden;
+}
+
 .globe-container canvas {
+  display: block !important;
+  width: 100% !important;
+  height: 100% !important;
   border-radius: 50% !important;
+  cursor: grab;
+}
+
+.globe-container:active canvas {
+  cursor: grabbing;
 }
 
 .scene-tooltip {

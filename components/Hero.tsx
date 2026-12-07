@@ -181,7 +181,7 @@ export default function Hero() {
           animate={{ opacity: 1 }}
           transition={{ duration: 0.6, delay: 0.8, ease: EASE }}
           className="hidden lg:flex items-center justify-center"
-          style={{ flexShrink: 0, marginLeft: "4rem" }}
+          style={{ flexShrink: 0, marginLeft: "2.5rem", minWidth: 460 }}
         >
           <ErrorBoundary fallback={null}>
             <VisitorGlobe />

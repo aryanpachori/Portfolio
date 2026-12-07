@@ -5,19 +5,19 @@ import { forwardRef, type ComponentPropsWithoutRef } from "react";
 
 const Globe = dynamic(() => import("react-globe.gl"), {
   ssr: false,
-  loading: () => (
-    <div
-      style={{
-        width: 300,
-        height: 300,
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-      }}
-    >
-      <div className="globe-loader" />
-    </div>
-  ),
+    loading: () => (
+      <div
+        style={{
+          width: 460,
+          height: 460,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+      >
+        <div className="globe-loader" />
+      </div>
+    ),
 });
 
 type GlobeProps = ComponentPropsWithoutRef<typeof Globe>;
