@@ -11,13 +11,13 @@ export const metadata: Metadata = {
   title: "Aryan Pachori — Backend & AI Engineer",
   description:
     "Backend and AI engineer building distributed systems, Kafka microservices, and LLM-powered infrastructure. Open to remote roles.",
-  metadataBase: new URL("https://aryanpachori.live"),
-  alternates: { canonical: "https://aryanpachori.live" },
+  metadataBase: new URL("https://aryanpachori.xyz"),
+  alternates: { canonical: "https://aryanpachori.xyz" },
   openGraph: {
     title: "Aryan Pachori — Backend & AI Engineer",
     description:
       "Backend and AI engineer building distributed systems, Kafka microservices, and LLM-powered infrastructure.",
-    url: "https://aryanpachori.live",
+    url: "https://aryanpachori.xyz",
     siteName: "Aryan Pachori",
     images: [{ url: "/og-image.png", width: 1200, height: 630 }],
     type: "website",

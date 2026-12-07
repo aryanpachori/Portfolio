@@ -63,7 +63,7 @@ export async function POST(req: NextRequest) {
       : 'https://ipapi.co/json/'
 
     const geoRes = await fetch(geoUrl, {
-      headers: { 'User-Agent': 'aryanpachori.live' },
+      headers: { 'User-Agent': 'aryanpachori.xyz' },
       signal: AbortSignal.timeout(3000),
     })
 
