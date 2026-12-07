@@ -7,6 +7,13 @@ import { COUNTRY_CENTROIDS } from "@/data/countryCentroids";
 
 const GLOBE_SIZE = 460;
 
+const RENDERER_CONFIG = {
+  antialias: true,
+  alpha: true,
+  failIfMajorPerformanceCaveat: false,
+  powerPreference: "default" as const,
+};
+
 interface VisitorData {
   country_code: string;
   country_name?: string;
@@ -20,19 +27,6 @@ interface VisitorPoint {
   country: string;
   size: number;
   color: string;
-}
-
-function canUseWebGL(): boolean {
-  if (typeof window === "undefined") return false;
-  try {
-    const canvas = document.createElement("canvas");
-    return !!(
-      window.WebGLRenderingContext &&
-      (canvas.getContext("webgl") || canvas.getContext("experimental-webgl"))
-    );
-  } catch {
-    return false;
-  }
 }
 
 function GlobeFallback({ totalVisitors }: { totalVisitors: number }) {
@@ -108,17 +102,48 @@ function setAutoRotate(globe: any, on: boolean) {
   }
 }
 
+function isWebGlFailure(msg: string) {
+  return /webgl|WebGLRenderer|Error creating WebGL/i.test(msg);
+}
+
 function VisitorGlobeInner() {
   const globeEl = useRef<any>(null);
   const [hexData, setHexData] = useState<any[]>([]);
   const [visitorPoints, setVisitorPoints] = useState<VisitorPoint[]>([]);
   const [totalVisitors, setTotalVisitors] = useState(0);
   const [ready, setReady] = useState(false);
-  const [webglOk, setWebglOk] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const [client, setClient] = useState(false);
   const hoveringRef = useRef(false);
 
+  // Mount globe only after client hydration — no upfront WebGL probe (those false-negative).
   useEffect(() => {
-    setWebglOk(canUseWebGL());
+    setClient(true);
+
+    const onError = (event: ErrorEvent) => {
+      const msg = event.message || String(event.error || "");
+      if (!isWebGlFailure(msg)) return;
+      setFailed(true);
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    };
+    const onRejection = (event: PromiseRejectionEvent) => {
+      const reason = event.reason;
+      const msg =
+        typeof reason === "string"
+          ? reason
+          : reason?.message || String(reason || "");
+      if (!isWebGlFailure(msg)) return;
+      setFailed(true);
+      event.preventDefault();
+    };
+
+    window.addEventListener("error", onError, true);
+    window.addEventListener("unhandledrejection", onRejection);
+    return () => {
+      window.removeEventListener("error", onError, true);
+      window.removeEventListener("unhandledrejection", onRejection);
+    };
   }, []);
 
   useEffect(() => {
@@ -175,7 +200,6 @@ function VisitorGlobeInner() {
   const handleGlobeReady = useCallback(() => {
     try {
       if (!globeEl.current) return;
-      // Closer camera = larger globe in-frame and tighter hover hits
       globeEl.current.pointOfView?.({ lat: 20, lng: 78, altitude: 1.35 }, 0);
       const controls = globeEl.current.controls?.();
       if (controls) {
@@ -185,10 +209,17 @@ function VisitorGlobeInner() {
         controls.enablePan = false;
         controls.rotateSpeed = 0.6;
       }
+      // Confirm a live GL context exists
+      const renderer = globeEl.current.renderer?.();
+      const gl = renderer?.getContext?.();
+      if (gl && typeof gl.isContextLost === "function" && gl.isContextLost()) {
+        setFailed(true);
+        return;
+      }
       setReady(true);
     } catch (err) {
       console.warn("[VisitorGlobe] ready failed", err);
-      setWebglOk(false);
+      setFailed(true);
     }
   }, []);
 
@@ -231,7 +262,22 @@ function VisitorGlobeInner() {
     setAutoRotate(globeEl.current, !point);
   }, []);
 
-  if (!webglOk) return <GlobeFallback totalVisitors={totalVisitors} />;
+  if (failed) return <GlobeFallback totalVisitors={totalVisitors} />;
+  if (!client) {
+    return (
+      <div
+        style={{
+          width: GLOBE_SIZE,
+          height: GLOBE_SIZE + 40,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+      >
+        <div className="globe-loader" />
+      </div>
+    );
+  }
 
   return (
     <div
@@ -274,12 +320,13 @@ function VisitorGlobeInner() {
           ref={globeEl}
           width={GLOBE_SIZE}
           height={GLOBE_SIZE}
+          rendererConfig={RENDERER_CONFIG}
           onGlobeReady={handleGlobeReady}
           backgroundColor="rgba(0,0,0,0)"
           showAtmosphere={true}
           atmosphereColor="#948979"
           atmosphereAltitude={0.12}
-          globeImageUrl="//unpkg.com/three-globe/example/img/earth-dark.jpg"
+          globeImageUrl="https://unpkg.com/three-globe/example/img/earth-dark.jpg"
           enablePointerInteraction={true}
           hexPolygonsData={hexData}
           hexPolygonResolution={3}

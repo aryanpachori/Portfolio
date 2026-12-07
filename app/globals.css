@@ -51,8 +51,6 @@ body {
 
 .globe-container {
   position: relative;
-  border-radius: 50%;
-  overflow: hidden;
 }
 
 .globe-container canvas {
